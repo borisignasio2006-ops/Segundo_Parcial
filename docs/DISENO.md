@@ -8,7 +8,9 @@
 
 ## 1. Diagrama de Clases (Mermaid)
 
-El siguiente diagrama presenta la arquitectura general del sistema en capas, respetando la Inversión de Dependencias (D) e Segregación de Interfaces (I):
+Para mayor claridad y legibilidad, la arquitectura del sistema se presenta dividida en sus 4 capas principales:
+
+### 1.1 Capa de Dominio y Repositorios
 
 ```mermaid
 classDiagram
@@ -119,8 +121,46 @@ classDiagram
     ClimaPaseoRepository <|.. ClimaPaseoRepositoryImpl
     ConsultaMascotasRepository <|.. MascotasRepositoryImpl
     FavoritosMascotasRepository <|.. MascotasRepositoryImpl
+    ClimaPaseoRepositoryImpl --> RecomendadorDePaseo
+```
 
-    %% Servicios de Red (Retrofit)
+---
+
+### 1.2 Capa Remota (Retrofit, ApiServices y DTOs)
+
+```mermaid
+classDiagram
+    direction TB
+
+    %% DTOs
+    class ClimaRespuestaDto {
+        +DatosClimaActualDto actual
+    }
+
+    class DatosClimaActualDto {
+        +Double temperatura
+        +Int humedad
+        +Double viento
+    }
+
+    class PerrosRespuestaDto {
+        +Map~String_List~String~~ mensaje
+        +String estado
+    }
+
+    class GatosRespuestaDto {
+        +List~ItemDatoGatoDto~ datos
+    }
+
+    class ItemDatoGatoDto {
+        +String texto
+        +Int longitud
+    }
+
+    ClimaRespuestaDto --> DatosClimaActualDto
+    GatosRespuestaDto --> ItemDatoGatoDto
+
+    %% ApiServices (Retrofit)
     class ClimaApiService {
         <<interface>>
         +obtenerClimaActual(Double latitud, Double longitud, String current, String timezone) ClimaRespuestaDto
@@ -133,17 +173,129 @@ classDiagram
 
     class GatosApiService {
         <<interface>>
-        +obtenerDatosCuriosos(Int limit) GatosRespuestaDto
+        +obtenerDatosCuriosos(Int limite) GatosRespuestaDto
     }
 
+    ClimaApiService --> ClimaRespuestaDto
+    PerrosApiService --> PerrosRespuestaDto
+    GatosApiService --> GatosRespuestaDto
+
+    %% Singleton RetrofitClient
+    class RetrofitClient {
+        <<object>>
+        +ClimaApiService climaApiService
+        +PerrosApiService perrosApiService
+        +GatosApiService gatosApiService
+    }
+
+    RetrofitClient --> ClimaApiService
+    RetrofitClient --> PerrosApiService
+    RetrofitClient --> GatosApiService
+
+    %% Repositorios consumiendo los ApiServices
     ClimaPaseoRepositoryImpl --> ClimaApiService
     ClimaPaseoRepositoryImpl --> PerrosApiService
-    ClimaPaseoRepositoryImpl --> RecomendadorDePaseo
-
     MascotasRepositoryImpl --> PerrosApiService
     MascotasRepositoryImpl --> GatosApiService
+```
 
-    %% ViewModels (UI)
+---
+
+### 1.3 Capa Local (Room, Entidades y DAOs)
+
+```mermaid
+classDiagram
+    direction TB
+
+    %% Entidades de Room
+    class PerroFavoritoEntity {
+        +String raza
+        +String subrazas
+        +String nota
+        +Long fechaGuardado
+    }
+
+    class GatoFavoritoEntity {
+        +Long id
+        +String texto
+        +Int longitud
+        +Long fechaGuardado
+    }
+
+    %% DAOs de Room
+    class PerroFavoritoDao {
+        <<interface>>
+        +observarTodos() Flow~List~PerroFavoritoEntity~~
+        +insertar(PerroFavoritoEntity entidad)
+        +actualizarNota(String raza, String nota)
+        +eliminar(String raza)
+        +existe(String raza) Boolean
+    }
+
+    class GatoFavoritoDao {
+        <<interface>>
+        +observarTodos() Flow~List~GatoFavoritoEntity~~
+        +insertar(GatoFavoritoEntity entidad)
+        +eliminarPorTexto(String texto)
+        +eliminarPorId(Long id)
+        +buscarPorTexto(String texto) GatoFavoritoEntity
+    }
+
+    PerroFavoritoDao --> PerroFavoritoEntity
+    GatoFavoritoDao --> GatoFavoritoEntity
+
+    %% ExploradorDatabase
+    class ExploradorDatabase {
+        <<abstract>>
+        +perroFavoritoDao() PerroFavoritoDao
+        +gatoFavoritoDao() GatoFavoritoDao
+        +obtenerBaseDatos(Context context)$ ExploradorDatabase
+    }
+
+    ExploradorDatabase --> PerroFavoritoDao
+    ExploradorDatabase --> GatoFavoritoDao
+
+    %% Repositorio consumiendo los DAOs
+    MascotasRepositoryImpl --> PerroFavoritoDao
+    MascotasRepositoryImpl --> GatoFavoritoDao
+```
+
+---
+
+### 1.4 Capa de Presentación (ViewModels, UiState y DI)
+
+```mermaid
+classDiagram
+    direction TB
+
+    %% UiState Data Classes
+    class ClimaUiState {
+        +Boolean estaCargando
+        +String error
+        +ResumenPaseo resumenPaseo
+    }
+
+    class PerrosUiState {
+        +Boolean estaCargando
+        +String error
+        +List~RazaPerro~ razas
+        +String busqueda
+        +Set~String~ favsSet
+    }
+
+    class GatosUiState {
+        +Boolean estaCargando
+        +String error
+        +List~DatoGato~ datos
+        +Set~String~ favsSet
+    }
+
+    class FavoritosUiState {
+        +List~FavoritoPerro~ perrosFavs
+        +List~FavoritoGato~ gatosFavs
+    }
+
+    %% ViewModels
     class ClimaViewModel {
         -ClimaPaseoRepository repository
         +StateFlow~ClimaUiState~ uiState
@@ -154,25 +306,31 @@ classDiagram
         -ConsultaMascotasRepository consultaRepo
         -FavoritosMascotasRepository favoritosRepo
         +StateFlow~PerrosUiState~ uiState
-        +actualizarBusqueda(String consulta)
-        +alternarFavorito(RazaPerro raza)
+        +cargarRazas()
+        +actualizarBusqueda(String nuevaConsulta)
+        +alternarFavorito(RazaPerro razaPerro)
     }
 
     class GatosViewModel {
         -ConsultaMascotasRepository consultaRepo
         -FavoritosMascotasRepository favoritosRepo
         +StateFlow~GatosUiState~ uiState
-        +cargarMasGatos()
-        +alternarFavorito(DatoGato dato)
+        +cargarDatosGatos()
+        +alternarFavorito(DatoGato datoGato)
     }
 
     class FavoritosViewModel {
         -FavoritosMascotasRepository favoritosRepo
         +StateFlow~FavoritosUiState~ uiState
-        +actualizarNota(String raza, String nota)
-        +eliminarPerro(String raza)
-        +eliminarGato(Long id)
+        +actualizarNotaPerro(String raza, String nuevaNota)
+        +eliminarPerroFavorito(String raza)
+        +eliminarGatoFavorito(Long id)
     }
+
+    ClimaViewModel --> ClimaUiState
+    PerrosViewModel --> PerrosUiState
+    GatosViewModel --> GatosUiState
+    FavoritosViewModel --> FavoritosUiState
 
     ClimaViewModel --> ClimaPaseoRepository
     PerrosViewModel --> ConsultaMascotasRepository
@@ -180,6 +338,29 @@ classDiagram
     GatosViewModel --> ConsultaMascotasRepository
     GatosViewModel --> FavoritosMascotasRepository
     FavoritosViewModel --> FavoritosMascotasRepository
+
+    %% Contenedor DI
+    class AppContainer {
+        <<interface>>
+        +ClimaPaseoRepository climaPaseoRepository
+        +ConsultaMascotasRepository consultaMascotasRepository
+        +FavoritosMascotasRepository favoritosMascotasRepository
+    }
+
+    class DefaultAppContainer {
+        -ExploradorDatabase database
+        +ClimaPaseoRepository climaPaseoRepository
+        +ConsultaMascotasRepository consultaMascotasRepository
+        +FavoritosMascotasRepository favoritosMascotasRepository
+    }
+
+    class ViewModelFactory {
+        -AppContainer appContainer
+        +create(Class~T~ modelClass) T
+    }
+
+    AppContainer <|.. DefaultAppContainer
+    ViewModelFactory --> AppContainer
 ```
 
 ---

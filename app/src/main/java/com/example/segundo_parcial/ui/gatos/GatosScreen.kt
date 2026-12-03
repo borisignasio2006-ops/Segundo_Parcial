@@ -80,10 +80,10 @@ fun GatosScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = "Cargar otros"
+                            contentDescription = "Actualizar datos"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Cargar otros 10 datos de gatos")
+                        Text(text = "Actualizar datos de gatos")
                     }
                     Spacer(modifier = Modifier.height(16.dp))
 
